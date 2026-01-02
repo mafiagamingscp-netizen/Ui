@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>حسابي</title>
+    <style>
+        body { background-color: #0d233a; color: white; font-family: Arial; margin: 0; padding: 20px; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; font-size: 20px; }
+        .balance-card { background: rgba(255,255,255,0.05); padding: 25px; border-radius: 15px; margin-bottom: 20px; text-align: right; }
+        .amount { font-size: 32px; font-weight: bold; margin-bottom: 5px; }
+        .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .btn { border: none; padding: 20px; border-radius: 12px; color: white; cursor: pointer; font-size: 16px; font-weight: bold; }
+        .btn-green { background: #4caf50; } .btn-blue { background: #42a5f5; }
+        .logout { background: rgba(255,255,255,0.05); width: 100%; padding: 15px; margin-top: 30px; border: 1px solid rgba(255,255,255,0.1); color: white; border-radius: 10px; cursor: pointer; }
+        .bottom-sheet { position: fixed; bottom: -100%; left: 0; right: 0; background: #162d45; padding: 25px; border-radius: 25px 25px 0 0; transition: 0.4s; z-index: 1000; box-shadow: 0 -5px 20px rgba(0,0,0,0.5); }
+        .bottom-sheet.active { bottom: 0; }
+        .overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.6); display: none; z-index: 999; }
+        input { width: 100%; background: #0d233a; border: 1px solid #2c5282; color: white; padding: 15px; border-radius: 10px; margin: 10px 0; box-sizing: border-box; font-size: 16px; }
+        #toast { visibility: hidden; min-width: 250px; background-color: #333; color: #fff; text-align: center; border-radius: 50px; padding: 16px; position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); z-index: 2000; }
+        #toast.show { visibility: visible; animation: fadein 0.5s, fadeout 0.5s 2.5s; }
+        @keyframes fadein { from {bottom: 0; opacity: 0;} to {bottom: 30px; opacity: 1;} }
+        @keyframes fadeout { from {bottom: 30px; opacity: 1;} to {bottom: 0; opacity: 0;} }
+    </style>
+</head>
+<body>
+    <div class="header"><div onclick="openMenu()">☰</div><div>حسابي</div></div>
+    <p style="color: #a0aec0; text-align: right;">معرف EPOS <span id="uID">000000</span></p>
+    <div class="balance-card">
+        <div class="amount" id="uBal">0.00 ج.م</div>
+        <div style="color:#a0aec0">Egypt, Nasr City, <span id="uAddr">ايمن كاش</span></div>
+    </div>
+    <div class="actions">
+        <button class="btn btn-green" onclick="showSheet('dep')">قم بتعبئة الحساب</button>
+        <button class="btn btn-blue" onclick="showSheet('with')">سحب الأموال</button>
+    </div>
+    <button class="logout" onclick="location.href='index.html'">خروج</button>
+
+    <div class="overlay" id="overlay" onclick="hideSheet()"></div>
+    <div class="bottom-sheet" id="sheet">
+        <h3 id="sTitle" style="text-align: center; margin-bottom: 20px;"></h3>
+        <div id="step1"><input type="text" id="i1" placeholder=""><button class="btn btn-blue" style="width:100%" onclick="goStep2()">بحث</button></div>
+        <div id="step2" style="display:none"><input type="text" id="i2" placeholder=""><button id="fBtn" class="btn btn-green" style="width:100%" onclick="finish()">تأكيد</button></div>
+    </div>
+    <div id="toast"></div>
+
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+<script>
+    firebase.initializeApp({
+        apiKey: "AIzaSyAi61g_tg9DHLDgzgXvpYsFcMxnhmU-lBY",
+        databaseURL: "https://mobc-f467e-default-rtdb.firebaseio.com",
+    });
+    const db = firebase.database();
+    const uID = localStorage.getItem('user_id');
+    let mode = '';
+
+    if(!uID) location.href="index.html";
+    document.getElementById('uID').innerText = uID;
+    document.getElementById('uAddr').innerText = uID;
+
+    // استماع لحظي للرصيد
+    db.ref('users/'+uID).on('value', s => {
+        if(s.exists()) document.getElementById('uBal').innerText = s.val().balance + " ج.م";
+    });
+
+    function showSheet(m) {
+        mode = m;
+        document.getElementById('overlay').style.display = 'block';
+        document.getElementById('sheet').classList.add('active');
+        document.getElementById('sTitle').innerText = m === 'dep' ? 'تعبئة الحساب' : 'سحب الأموال';
+        document.getElementById('i1').placeholder = m === 'dep' ? 'اكتب اسم المستخدم' : 'أدخل الايدي';
+    }
+    function hideSheet() { document.getElementById('overlay').style.display = 'none'; document.getElementById('sheet').classList.remove('active'); }
+    function goStep2() {
+        document.getElementById('step1').style.display='none';
+        document.getElementById('step2').style.display='block';
+        document.getElementById('i2').placeholder = mode === 'dep' ? 'أدخل المبلغ' : 'أدخل الكود';
+        document.getElementById('fBtn').innerText = mode === 'dep' ? 'إضافة الرصيد' : 'سحب';
+    }
+    function finish() {
+        const msg = mode === 'dep' ? "رصيدك غير كافي" : "حدث خطأ ورصيدك لا يكفي";
+        const t = document.getElementById("toast");
+        t.innerText = msg; t.className = "show";
+        setTimeout(()=> t.className = "", 3000);
+        if(mode === 'with') hideSheet();
+    }
+    function openMenu() { alert("الجلسة: " + new Date().toLocaleString() + "\nلا توجد تعاملات حالياً."); }
+</script>
+</body>
+</html>
